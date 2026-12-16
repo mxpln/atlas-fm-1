@@ -4,15 +4,17 @@ A map of every known firmware for the **M-VAVE FM-1** pocket FM synth: what each
 
 - `index.html` is the whole site, a single static file, served at https://wero1414.github.io/atlas-fm-1/ via GitHub Pages.
 - `dist/artifact.html` is the same page without the document skeleton, for the claude.ai Artifact viewer.
-- `FIRMWARES.md` is the same data as Markdown tables.
-- `data/firmwares.json` is the source of truth, one object per firmware. Edit it to add or fix an entry.
-- `data/github-meta.json` holds last-push dates and stars, refreshed by `tools/fetch_github.py`.
+- `RELEASES.md` lists every FM-1 firmware found on GitHub, by last created and last updated. Only repositories that contain a `.fwsc` file are listed. The page shows the same list under "Latest".
+- `FIRMWARES.md` is the curated data as Markdown tables.
+- `data/firmwares.json` is the source of truth for the curated table, one object per firmware. Edit it to add or fix an entry.
+- `data/github-meta.json` holds last-push dates and stars, `data/releases.json` the list behind `RELEASES.md`. Both come from `tools/fetch_github.py`.
+- `.github/workflows/fetch-firmware.yml` runs the fetch and the build every day at 05:17 UTC and commits the result.
 
 ## Build
 
 ```bash
-python3 tools/fetch_github.py   # optional: refresh activity (60 unauthenticated GitHub calls/hour, or set GITHUB_TOKEN)
-python3 build.py                # writes index.html and FIRMWARES.md
+GITHUB_TOKEN=$(gh auth token) python3 tools/fetch_github.py   # optional: find new firmware, refresh activity
+python3 build.py                                              # writes index.html, FIRMWARES.md, RELEASES.md
 ```
 
 Health rules in `build.py`: active = pushed within 14 days, quiet = 15 to 60 days, stale = older, removed = repository returns 404.
