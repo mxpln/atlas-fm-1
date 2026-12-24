@@ -9,6 +9,7 @@ A map of every known firmware for the **M-VAVE FM-1** pocket FM synth: what each
 - `data/firmwares.json` is the source of truth for the curated table, one object per firmware. Edit it to add or fix an entry.
 - `data/github-meta.json` holds last-push dates and stars, `data/releases.json` the list behind `RELEASES.md`. Both come from `tools/fetch_github.py`.
 - `.github/workflows/fetch-firmware.yml` runs the fetch and the build every day at 05:17 UTC and commits the result.
+- `.github/workflows/build-site.yml` builds the site on every push and pull request, and after each daily fetch. On `main` it deploys `index.html` to GitHub Pages.
 
 ## Build
 
