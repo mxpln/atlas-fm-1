@@ -1,0 +1,34 @@
+name: Fetch firmware
+
+on:
+  schedule:
+    - cron: "17 5 * * *" # daily, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fetch-firmware
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Find firmware on GitHub
+        run: python3 tools/fetch_github.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Build
+        run: python3 build.py
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data RELEASES.md FIRMWARES.md index.html dist/artifact.html
+          git diff --cached --quiet && exit 0
+          git commit -m "Daily firmware fetch $(date -u +%F)"
+          git pull --rebase
+          git push

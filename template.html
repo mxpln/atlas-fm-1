@@ -69,6 +69,12 @@ section{margin-top:30px}
 .chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
+.lrail{position:static}
+.ltable thead th{cursor:default}
+.ltable td.date{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+.ltable td.what{max-width:620px;color:var(--fg-2);overflow-wrap:anywhere}
+.ltable td.ver{font-family:var(--mono);font-size:12px;color:var(--fg-2);max-width:180px;overflow-wrap:anywhere}
+#lmore{margin-top:12px}
 .tablewrap{overflow-x:auto;margin-top:14px}
 table{width:100%;border-collapse:collapse;font-size:14px}
 thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
@@ -110,6 +116,7 @@ footer p{margin:4px 0;max-width:80ch}
   tbody tr:hover td{background:transparent}
   td[data-l]::before{content:attr(data-l);display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2);margin-bottom:2px}
   td.why,td.txt,td.midi{max-width:none}
+  .ltable td:nth-child(n+3){display:inline-block;vertical-align:top}
 }
 </style>
 
@@ -119,8 +126,27 @@ footer p{margin:4px 0;max-width:80ch}
   <h1>FM-1 <span>Firmware Atlas</span></h1>
   <p class="lede">You bought an M-VAVE FM-1. Dozens of people have rewritten its firmware since July 2026 and the pace is daily. This page is the map: a short path to get going safely, then every known firmware with what it tries to be, what sounds it ships, how it talks MIDI, whether the project is still alive, and where to install it from.</p>
   <div class="stats" id="stats"></div>
-  <nav class="toc"><a href="#start">Start here</a><a href="#map">By purpose</a><a href="#table">All firmwares</a><a href="#lineage">Lineage</a><a href="#elsewhere">Other directories</a></nav>
+  <nav class="toc"><a href="#latest">Latest</a><a href="#start">Start here</a><a href="#map">By purpose</a><a href="#table">Curated table</a><a href="#lineage">Lineage</a><a href="#elsewhere">Other directories</a></nav>
 </header>
+
+<section id="latest">
+  <h2>Latest firmware on GitHub</h2>
+  <p class="sub"><b id="lcount"></b> repositories, each checked to contain a <code>.fwsc</code> firmware file. Refreshed daily, not reviewed or tested.</p>
+  <div class="rail lrail">
+    <div class="chips" role="group" aria-label="Sort by">
+      <button class="chip on" data-ls="pushed" aria-pressed="true">Last updated</button>
+      <button class="chip" data-ls="created" aria-pressed="false">Last created</button>
+      <button class="chip" data-ls="stars" aria-pressed="false">Most stars</button>
+    </div>
+    <input type="search" id="lq" placeholder="Search name, author, description…" aria-label="Search latest firmware">
+    <span class="count" id="lshown" aria-live="polite"></span>
+  </div>
+  <div class="tablewrap"><table class="ltable">
+    <thead><tr><th>Firmware</th><th>What it is</th><th>Version</th><th>Updated</th><th>Created</th><th>Stars</th></tr></thead>
+    <tbody id="lrows"></tbody>
+  </table></div>
+  <button class="chip" id="lmore">Show more</button>
+</section>
 
 <section id="start">
   <h2>Start here</h2>
@@ -156,7 +182,7 @@ footer p{margin:4px 0;max-width:80ch}
 </section>
 
 <section id="table">
-  <h2>All firmwares</h2>
+  <h2>Curated firmwares</h2>
   <p class="sub">Search anything: an engine, a drum machine name, an author. Sort by clicking a column. Rows expand to show why the project exists.</p>
   <div class="rail" id="rail">
     <input type="search" id="q" placeholder="Search: DX7, 303, Omnichord, Prophet, sampler, author…" aria-label="Search firmwares">
@@ -231,6 +257,7 @@ flowchart LR
 
 <script>
 const DATA = /*__DATA__*/[];
+const LATEST = /*__LATEST__*/[];
 const state = {q:"", fam:new Set(), purpose:new Set(), health:"", ready:"", open:false, sort:"name", dir:1};
 const $ = s => document.querySelector(s);
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-");
@@ -290,6 +317,32 @@ function jumpTo(name){
   state.q=""; $("#q").value=""; state.fam.clear(); state.purpose.clear(); state.health=""; $("#health").value=""; state.ready=""; $("#ready").value=""; render();
   const el=document.getElementById("fw-"+slug(name)); if(el){ el.scrollIntoView({behavior:"smooth",block:"center"}); el.classList.add("hl"); setTimeout(()=>el.classList.remove("hl"),1800); }
 }
+(function latest(){
+  let sort="pushed", q="", max=50;
+  const draw = () => {
+    const hits = LATEST.filter(d => !q || [d.repo,d.description,d.fork_of,d.license].join(" ").toLowerCase().includes(q));
+    hits.sort((a,b) => sort==="stars" ? b.stars-a.stars || a.repo.localeCompare(b.repo) : b[sort].localeCompare(a[sort]));
+    $("#lrows").innerHTML = hits.slice(0,max).map(d => { const [owner,name]=d.repo.split("/"); return `
+    <tr>
+      <td class="name" data-l="Firmware"><a class="n" href="https://github.com/${esc(d.repo)}" target="_blank" rel="noopener">${esc(name)}</a><span class="a">${esc(owner)}</span></td>
+      <td class="what" data-l="What it is">${esc(d.description||"—")}${d.fork_of?`<br><small>fork of ${esc(d.fork_of)}</small>`:""}</td>
+      <td class="ver" data-l="Version">${esc(d.version||"—")}</td>
+      <td class="date" data-l="Updated">${d.pushed.slice(0,10)}</td>
+      <td class="date" data-l="Created">${d.created.slice(0,10)}</td>
+      <td data-l="Stars"><span class="stars">${d.stars}</span></td>
+    </tr>`; }).join("");
+    $("#lshown").textContent = `${Math.min(max,hits.length)} of ${hits.length}`;
+    $("#lmore").hidden = hits.length<=max;
+  };
+  $("#lcount").textContent = LATEST.length;
+  document.querySelectorAll("[data-ls]").forEach(b => b.addEventListener("click", () => {
+    sort=b.dataset.ls; max=50;
+    document.querySelectorAll("[data-ls]").forEach(x => { x.classList.toggle("on",x===b); x.setAttribute("aria-pressed",x===b); }); draw();
+  }));
+  $("#lq").addEventListener("input", e => { q=e.target.value.trim().toLowerCase(); max=50; draw(); });
+  $("#lmore").addEventListener("click", () => { max+=100; draw(); });
+  draw();
+})();
 (function init(){
   const fams = [...new Set(DATA.map(d=>d.family))];
   const hc = h => DATA.filter(d=>d.health===h).length;

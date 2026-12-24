@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Build index.html and FIRMWARES.md from data/firmwares.json + data/github-meta.json.
+"""Build index.html, FIRMWARES.md and RELEASES.md from data/*.json.
 
-    python3 build.py              # writes index.html, FIRMWARES.md
-    python3 tools/fetch_github.py # refreshes data/github-meta.json (60 unauthenticated calls/hour)
+    python3 build.py              # writes index.html, FIRMWARES.md, RELEASES.md
+    python3 tools/fetch_github.py # refreshes data/github-meta.json and data/releases.json (needs GITHUB_TOKEN)
 """
 import json, pathlib, re, datetime as dt
 root = pathlib.Path(__file__).resolve().parent
-data = json.loads((root/"data/firmwares.json").read_text())
-meta = json.loads((root/"data/github-meta.json").read_text())
+data = json.loads((root/"data/firmwares.json").read_text(encoding="utf-8"))
+meta = json.loads((root/"data/github-meta.json").read_text(encoding="utf-8"))
+latest = json.loads((root/"data/releases.json").read_text(encoding="utf-8"))["firmwares"]
 today = dt.date.today()
+
+# "</script>" in a GitHub description must not end the script block
+def js(v): return json.dumps(v, ensure_ascii=False).replace("<", "\\u003c")
 
 def gh_key(url):
     m = re.match(r"https://github\.com/([^/]+)/([^/#?]+)", url or "")
@@ -44,12 +48,12 @@ for d in data:
                   "none")
 data.sort(key=lambda d: d["name"].lower())
 
-tpl = (root/"template.html").read_text()
-html = tpl.replace("/*__DATA__*/[]", json.dumps(data, ensure_ascii=False)) \
-          .replace("__BUILT__", today.isoformat()).replace("__COUNT__", str(len(data)))
+tpl = (root/"template.html").read_text(encoding="utf-8")
+html = tpl.replace("__BUILT__", today.isoformat()).replace("__COUNT__", str(len(data))) \
+          .replace("/*__DATA__*/[]", js(data)).replace("/*__LATEST__*/[]", js(latest))
 # artifact.html: body-only (the claude.ai Artifact tool adds the document skeleton)
 (root/"dist").mkdir(exist_ok=True)
-(root/"dist/artifact.html").write_text(html)
+(root/"dist/artifact.html").write_text(html, encoding="utf-8", newline="\n")
 # index.html: complete document for GitHub Pages / any static host
 doc = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
@@ -59,7 +63,7 @@ doc = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
        + '\n<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";'
          'mermaid.initialize({startOnLoad:true,theme:matchMedia("(prefers-color-scheme: light)").matches?"neutral":"dark"});</script>\n'
        '</body>\n</html>\n')
-(root/"index.html").write_text(doc)
+(root/"index.html").write_text(doc, encoding="utf-8", newline="\n")
 
 # Markdown mirror
 def c(s): return str(s or "").replace("|", "\\|").replace("\n", " ")
@@ -76,5 +80,16 @@ for pur in sorted({d["purpose"] for d in data}, key=lambda x: ORDER.index(x) if 
         out.append(f"| {name} | {c(d['emulates'])} | {c(d['engines'])} | {c(d['sounds'])} | {c(d['sequencer'])} | {c(d['midi'])} | {H[d['health']]} {d['pushed']} | {d['stars'] if d['stars'] is not None else ''} | {inst} | {c(d['license'])} |")
     out.append("")
 out += ["## Why each one exists", ""] + [f"- **{c(d['name'])}** ({c(d['author'])}): {c(d['why'])}" for d in data]
-(root/"FIRMWARES.md").write_text("\n".join(out) + "\n")
-print(f"built index.html + dist/artifact.html ({len(html)//1024} KB), FIRMWARES.md; {sum(d['health']=='active' for d in data)} active, {sum(d['health']=='quiet' for d in data)} quiet, {sum(d['health']=='stale' for d in data)} stale, {sum(d['health']=='removed' for d in data)} removed")
+(root/"FIRMWARES.md").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+# every verified firmware, as plain lists
+def m(s): return re.sub(r"([\\|\[\]`*_<>])", r"\\\1", " ".join(str(s or "").split()))
+def table(rows):
+    return ["| Firmware | What it is | Version | Updated | Created | Stars |", "|---|---|---|---|---|---|"] + [
+        f"| [{m(d['repo'])}](https://github.com/{d['repo']}) | {m(d['description'])} | {m(d['version'])} | {d['pushed'][:10]} | {d['created'][:10]} | {d['stars']} |" for d in rows]
+new = sorted(latest, key=lambda d: d["created"], reverse=True)[:50]
+(root/"RELEASES.md").write_text("\n".join([
+    "# FM-1 firmware on GitHub", "",
+    f"{len(latest)} repositories, each checked to contain a `.fwsc` firmware file. Generated {today}, not reviewed or tested.", "",
+    "[Last created](#last-created) · [Last updated](#last-updated)", "", "## Last created", "", "The 50 newest.", "", *table(new), "",
+    "## Last updated", "", "All of them.", "", *table(sorted(latest, key=lambda d: d["pushed"], reverse=True))]) + "\n", encoding="utf-8", newline="\n")
+print(f"built RELEASES.md ({len(latest)}), index.html + dist/artifact.html ({len(html)//1024} KB), FIRMWARES.md; {sum(d['health']=='active' for d in data)} active, {sum(d['health']=='quiet' for d in data)} quiet, {sum(d['health']=='stale' for d in data)} stale, {sum(d['health']=='removed' for d in data)} removed")
